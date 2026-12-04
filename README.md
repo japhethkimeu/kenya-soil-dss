@@ -7,7 +7,7 @@ serves them through an **AI agent** that answers questions and gives management
 recommendations, as a basis for agricultural planning in Kenya.
 
 **Try it:** [Kenya Soil Advisor on Hugging Face](https://huggingface.co/spaces/kimeujapheth/kenya-soil-advisor)
-– sign in with a free Hugging Face account and ask, for example,
+– ask, for example,
 *"Should a farmer near Kakamega town apply lime?"* or
 *"Summarize soil conditions within 5 km of Malava."*
 
@@ -33,7 +33,7 @@ soil data ─▶ covariates (GEE) ─▶ Quantile Regression Forest ─▶ predi
 | 3 | Quantile Regression Forest, spatial CV, prediction (q05–q95), Area of Applicability | `scripts/03_model_predict.py` |
 | 4 | Indicator classes and class confidence | `scripts/04_indicators.py`, `config/indicator_thresholds.csv` |
 | 5 | Agent tools and smolagents CodeAgent with final-answer checks | `agent/soil_tools.py`, `agent/soil_agent.py` |
-| 6 | Gradio app (Hugging Face Space, sign-in with Hugging Face) | `space/app.py`, `space/deploy_space.py` |
+| 6 | Gradio chat app (Gemini + MCP), deployed as a Hugging Face Space | `chat_app/`, `space/app.py`, `space/deploy_space.py` |
 
 Notebooks: `notebooks/Quantile_Regression_Forest.ipynb` (steps 1, 3, 4) and
 `notebooks/SoilAgent.ipynb` (agent, tests, deployment), written for Google Colab.
@@ -51,6 +51,60 @@ Notebooks: `notebooks/Quantile_Regression_Forest.ipynb` (steps 1, 3, 4) and
 - **Final-answer checks:** code checks reject answers with retyped numbers, sources
   attributed to recommendations, broken punctuation, or (for management questions)
   a missing property; the agent then rewrites its answer.
+
+## MCP server
+
+The soil tools are also served over the [Model Context Protocol](https://modelcontextprotocol.io)
+(MCP Python SDK v2), so any MCP client can use them: a chat app, Claude Desktop or VS Code.
+
+| Tool | What it returns |
+|---|---|
+| `list_coverage` | Mapped counties, properties, depth, resolution and bounding box |
+| `find_place` | Coordinates for a place name in Kenya (OpenStreetMap) |
+| `get_soil_at_location` | Value, class, confidence, area of applicability and advice at one point |
+| `summarize_area` | Class distribution and advice within a radius |
+| `get_class_definitions` | Class ranges, interpretation and sources |
+
+Resource: `soil://thresholds` (the indicator thresholds table).
+
+```bash
+pip install -r mcp_server/requirements.txt
+python mcp_server/server.py                     # stdio
+python mcp_server/server.py --http --port 8000  # Streamable HTTP at http://localhost:8000/mcp
+```
+
+Claude Desktop (`claude_desktop_config.json`); use the full path to the Python
+that has the requirements installed:
+
+```json
+{
+  "mcpServers": {
+    "kenya-soil-dss": {
+      "command": "/path/to/python",
+      "args": ["/path/to/kenya-soil-dss/mcp_server/server.py"]
+    }
+  }
+}
+```
+
+The server reads the same rasters as the agent (`outputs/maps`, `outputs/indicators`);
+the shared logic lives in `soil_dss/core.py`.
+
+## Chat app (Gemini + MCP)
+
+`chat_app/` is a Gradio chat app that answers questions with Google Gemini, using the
+MCP server's tools for every number and recommendation. Answers are checked before
+they are shown (`chat_app/checks.py`): numbers must come from tool results, sources
+stay next to class ranges, and management questions must cover both pH and SOC.
+
+```bash
+pip install -r chat_app/requirements.txt
+cp .env.example .env        # then put your Gemini API key in .env
+python chat_app/app.py      # open http://127.0.0.1:7860
+```
+
+By default the app runs the MCP server inside the same process; set `SOIL_MCP_URL`
+to use a separately running server. `DAILY_LIMIT` caps questions per day.
 
 ## Running it
 
@@ -70,7 +124,8 @@ agent.run("What is the soil pH around Kitale, and does it need liming?")
 ```
 
 Deploy the app: `python space/deploy_space.py --space <hf-username>/kenya-soil-advisor`
-(needs a Hugging Face write token in `HF_WRITE_TOKEN`).
+(needs `hf auth login` or `HF_WRITE_TOKEN`, `GEMINI_API_KEY` in `.env`, and a Hugging Face
+PRO plan to run a Gradio Space). The key is stored as a Space secret.
 
 ## Data
 
@@ -81,7 +136,6 @@ only modelled prediction layers (no point observations).
 
 - Scale to national soil testing data and more counties and properties
 - Crop suitability and nutrient indicators
-- Expose the tools through MCP
 
 ## Author
 
