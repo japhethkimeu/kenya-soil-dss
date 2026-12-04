@@ -17,4 +17,6 @@ sys.path.insert(0, str(ROOT))
 from chat_app.app import demo  # noqa: E402
 
 if __name__ == "__main__":
-    demo.queue(default_concurrency_limit=4).launch()
+    demo.queue(default_concurrency_limit=4).launch(
+        server_name=os.environ.get("HOST", "0.0.0.0"),
+        server_port=int(os.environ.get("PORT", "7860")))

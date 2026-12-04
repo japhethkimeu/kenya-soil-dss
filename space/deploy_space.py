@@ -12,7 +12,7 @@ Needs:
   HF_WRITE_TOKEN (Colab secret or environment variable)
   GEMINI_API_KEY (and optionally GEMINI_MODEL, DAILY_LIMIT) in .env or the environment
 
-Gradio Spaces need a paid Hugging Face plan (PRO) on the owner's account.
+Docker Spaces need a paid Hugging Face plan (PRO) on the owner's account.
 Re-running uploads the current files as a new commit, so it also updates the app.
 """
 import argparse
@@ -27,6 +27,7 @@ SPACE_DIR = REPO / "space"
 
 # (local path, path inside the Space)
 FILES = [
+    (SPACE_DIR / "Dockerfile", "Dockerfile"),
     (SPACE_DIR / "app.py", "app.py"),
     (SPACE_DIR / "requirements.txt", "requirements.txt"),
     (SPACE_DIR / "README.md", "README.md"),
@@ -82,7 +83,7 @@ def main():
         sys.exit("Missing files:\n  " + "\n  ".join(missing))
 
     api = HfApi(token=write_token)
-    api.create_repo(args.space, repo_type="space", space_sdk="gradio",
+    api.create_repo(args.space, repo_type="space", space_sdk="docker",
                     private=False, exist_ok=True)
     api.update_repo_settings(args.space, repo_type="space", private=False)
     print(f"Space ready (public): {args.space}")

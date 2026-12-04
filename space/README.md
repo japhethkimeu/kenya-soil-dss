@@ -3,10 +3,8 @@ title: Kenya Soil Advisor
 emoji: 🌱
 colorFrom: green
 colorTo: yellow
-sdk: gradio
-sdk_version: 6.33.0
-python_version: "3.12"
-app_file: app.py
+sdk: docker
+app_port: 7860
 pinned: false
 short_description: Soil pH and carbon advisor, Kakamega and Trans Nzoia
 ---
