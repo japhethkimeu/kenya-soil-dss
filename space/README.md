@@ -8,7 +8,7 @@ sdk_version: 6.33.0
 python_version: "3.12"
 app_file: app.py
 pinned: false
-short_description: Prototype soil advisor for Kakamega and Trans Nzoia (MCP + Gemini)
+short_description: Soil pH and carbon advisor, Kakamega and Trans Nzoia
 ---
 
 # Kenya Soil Advisor (prototype)
