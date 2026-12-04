@@ -1,141 +1,179 @@
-# Kenya Soil DSS – Soil Advisor (prototype)
+# Kenya Soil DSS – MCP server
 
-[![Open the Soil Advisor](https://img.shields.io/badge/%F0%9F%A4%97%20Open%20the%20app-Kenya%20Soil%20Advisor-yellow)](https://huggingface.co/spaces/kimeujapheth/kenya-soil-advisor)
+An [MCP](https://modelcontextprotocol.io) (Model Context Protocol) server that gives AI
+assistants grounded access to soil information for agricultural planning in Kenya.
 
-A prototype decision-support system that maps soil properties from soil data and
-serves them through an **AI agent** that answers questions and gives management
-recommendations, as a basis for agricultural planning in Kenya.
+Any MCP client (a chat app, Claude Desktop, VS Code, or your own agent) can ask the
+server about topsoil conditions at a farm or around a town and get back values,
+classes, confidence and management advice that come from modelled soil maps and an
+indicator table, not from the AI model's own knowledge.
 
-**Try it:** [Kenya Soil Advisor on Hugging Face](https://huggingface.co/spaces/kimeujapheth/kenya-soil-advisor)
-– ask, for example,
-*"Should a farmer near Kakamega town apply lime?"* or
-*"Summarize soil conditions within 5 km of Malava."*
+[![Open the Soil Advisor](https://img.shields.io/badge/%F0%9F%A4%97%20Try%20it-Kenya%20Soil%20Advisor-yellow)](https://huggingface.co/spaces/kimeujapheth/kenya-soil-advisor)
 
-> **Prototype.** Current maps cover **Kakamega and Trans Nzoia** counties
-> (soil pH and soil organic carbon, 0–30 cm) and are modelled from legacy soil data.
-> Not a substitute for a soil test or local extension advice; no lime or fertilizer
-> rates are given.
+**Try it:** the [Kenya Soil Advisor](https://huggingface.co/spaces/kimeujapheth/kenya-soil-advisor)
+is a chat app built on this server. Ask, for example, *"Should a farmer near Kakamega
+town apply lime?"* or *"Summarize soil conditions within 5 km of Malava."*
 
-## How it works
+> **Prototype.** Current maps cover **Kakamega and Trans Nzoia** counties: soil pH and
+> soil organic carbon (SOC), 0–30 cm, at 100 m resolution, modelled from legacy soil
+> data. Not a substitute for a soil test or local extension advice; no lime or
+> fertilizer rates are given.
 
-```
-soil data ─▶ covariates (GEE) ─▶ Quantile Regression Forest ─▶ prediction + uncertainty maps
-                                                                     │
-                                         indicator classes ◀─────────┘
-                                                │
-             question ─▶ smolagents CodeAgent ─▶ tools (maps + classes) ─▶ checked answer
-```
+## Why an MCP server
 
-| Step | What | File |
+Soil advice from a general AI model can sound right and be wrong. This server keeps the
+knowledge and the language separate:
+
+- **The server owns the facts.** Every value, class, confidence level and
+  recommendation is computed from the prediction rasters and
+  `config/indicator_thresholds.csv`.
+- **The AI model only phrases the answer.** The server's instructions tell clients to
+  report the tool text as given, cite only the class-range sources, and never invent
+  lime or fertilizer rates.
+- **One server, many clients.** The same tools serve a public chat app, a desktop
+  assistant or a planning dashboard, and scaling to new counties or properties means
+  updating the data, not the clients.
+
+## Tools
+
+| Tool | Input | Returns |
 |---|---|---|
-| 1 | Point table: topsoil pH and SOC per site | `scripts/01_build_point_table.py` |
-| 2 | Covariates: terrain, climate, Sentinel-2 (100 m) | `scripts/02_covariates_gee.js` (GEE Code Editor) |
-| 3 | Quantile Regression Forest, spatial CV, prediction (q05–q95), Area of Applicability | `scripts/03_model_predict.py` |
-| 4 | Indicator classes and class confidence | `scripts/04_indicators.py`, `config/indicator_thresholds.csv` |
-| 5 | Agent tools and smolagents CodeAgent with final-answer checks | `agent/soil_tools.py`, `agent/soil_agent.py` |
-| 6 | Gradio chat app (Gemini + MCP), deployed as a Hugging Face Space | `chat_app/`, `space/app.py`, `space/deploy_space.py` |
+| `list_coverage` | – | Mapped counties, properties, depth, resolution and bounding box |
+| `find_place` | `name` | Up to 3 matches in Kenya with coordinates (OpenStreetMap) |
+| `get_soil_at_location` | `lat`, `lon` | Conditions at one point, for each property |
+| `summarize_area` | `lat`, `lon`, `radius_km` (0.5–50, default 3) | Conditions within a radius, for each property |
+| `get_class_definitions` | `property_name`, optional `class_name` | Class ranges, interpretation, explanation and source |
 
-Notebooks: `notebooks/Quantile_Regression_Forest.ipynb` (steps 1, 3, 4) and
-`notebooks/SoilAgent.ipynb` (agent, tests, deployment), written for Google Colab.
+**Resource:** `soil://thresholds` – the indicator thresholds table (CSV).
 
-## The agent
+All tools are read-only. Coordinates well outside Kenya are rejected before any data is read;
+locations outside the mapped counties return a clear "outside the mapped area" status.
 
-- **Framework:** [smolagents](https://github.com/huggingface/smolagents) `CodeAgent`,
-  model `Qwen/Qwen2.5-Coder-32B-Instruct` via Hugging Face Inference.
-- **Tools:** `find_place` (OpenStreetMap), `get_soil_at_location`, `summarize_area`,
-  `get_class_definitions`. Tools return ready-made summaries and advice, so numbers
-  and recommendations come from the maps and the indicator table, not from the model.
-- **Grounding:** every answer reports value, class, confidence and how well the area is
-  represented by the sampled sites (Area of Applicability); recommendations come only
-  from `config/indicator_thresholds.csv`.
-- **Final-answer checks:** code checks reject answers with retyped numbers, sources
-  attributed to recommendations, broken punctuation, or (for management questions)
-  a missing property; the agent then rewrites its answer.
+### What a point result contains
 
-## MCP server
+For each property, `get_soil_at_location` returns:
 
-The soil tools are also served over the [Model Context Protocol](https://modelcontextprotocol.io)
-(MCP Python SDK v2), so any MCP client can use them: a chat app, Claude Desktop or VS Code.
+- `summary` – a ready-to-use sentence: predicted value, class, confidence, likely range
+  and whether the location is well represented by the sampled sites
+- `advice_text` – the recommendation for the class (and for other possible classes
+  when the advice differs), taken from the indicator table
+- `predicted_value`, `likely_range_50pct`, `range_90pct` – median and quantiles
+- `class`, `possible_classes`, `confidence` (high / medium / low)
+- `inside_area_of_applicability` – whether the location resembles the sampled sites
+- `interpretation`, `explanation` – what the class means and why it matters for crops
+- `class_ranges_source`, `interpretation_source`
 
-| Tool | What it returns |
+`summarize_area` returns the same kind of summary and advice for an area, plus the
+percentage of the area in each class, the confidence mix and the share of the area
+inside the area of applicability. Advice is given for every class covering 25% or more
+of the area.
+
+### Example
+
+```text
+get_soil_at_location(lat=0.4957, lon=34.8016)        # Kakamega
+
+ph:      5.1 pH units, very strongly acid, possibly strongly acid (medium confidence),
+         likely between 4.9 and 5.4 pH units; the location is well represented by the
+         sampled sites
+         advice: Very strongly acid: Aluminium toxicity likely and P poorly available;
+         liming strongly advised. ...
+soc_gkg: 17.0 g/kg, moderate, possibly high (medium confidence), likely between 13.0
+         and 20.0 g/kg; the location is well represented by the sampled sites
+```
+
+## Data behind the server
+
+| Input | Content |
 |---|---|
-| `list_coverage` | Mapped counties, properties, depth, resolution and bounding box |
-| `find_place` | Coordinates for a place name in Kenya (OpenStreetMap) |
-| `get_soil_at_location` | Value, class, confidence, area of applicability and advice at one point |
-| `summarize_area` | Class distribution and advice within a radius |
-| `get_class_definitions` | Class ranges, interpretation and sources |
+| `outputs/maps/<property>_0_30cm.tif` | Quantile Regression Forest predictions: q05, q25, q50, q75, q95, 90% interval width, dissimilarity index, area of applicability |
+| `outputs/indicators/<property>_classes.tif` | Class of the median and of q25/q75, class confidence, area of applicability |
+| `config/indicator_thresholds.csv` | Classes per property with ranges, interpretation, explanation and source |
 
-Resource: `soil://thresholds` (the indicator thresholds table).
+Class ranges follow the USDA Soil Survey Manual (pH) and Hazelton & Murphy (2016)
+(SOC). The rasters are produced by the modelling workflow in `scripts/` and
+`notebooks/` (covariates from Google Earth Engine, spatial cross-validation, Area of
+Applicability) and are not stored in this repository; the server only serves modelled
+predictions, never the source soil observations.
+
+## Run the server
+
+Requires Python 3.10+ and the rasters in `outputs/`.
 
 ```bash
 pip install -r mcp_server/requirements.txt
-python mcp_server/server.py                     # stdio
-python mcp_server/server.py --http --port 8000  # Streamable HTTP at http://localhost:8000/mcp
+python mcp_server/server.py                       # stdio (desktop clients)
+python mcp_server/server.py --http --port 8000    # Streamable HTTP at http://localhost:8000/mcp
 ```
 
-Claude Desktop (`claude_desktop_config.json`); use the full path to the Python
-that has the requirements installed:
+Built with the [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk) v2.
+The soil logic lives in `soil_dss/core.py`; `mcp_server/server.py` is a thin layer of
+tool definitions over it. Set `SOIL_DSS_ROOT` to read data from another folder.
+
+### Connect a client
+
+**Claude Desktop** (`claude_desktop_config.json`); use the full path to the Python that
+has the requirements installed:
 
 ```json
 {
   "mcpServers": {
     "kenya-soil-dss": {
-      "command": "/path/to/python",
+      "command": "/path/to/kenya-soil-dss/.venv/bin/python",
       "args": ["/path/to/kenya-soil-dss/mcp_server/server.py"]
     }
   }
 }
 ```
 
-The server reads the same rasters as the agent (`outputs/maps`, `outputs/indicators`);
-the shared logic lives in `soil_dss/core.py`.
+**VS Code** (`.vscode/mcp.json`):
 
-## Chat app (Gemini + MCP)
-
-`chat_app/` is a Gradio chat app that answers questions with Google Gemini, using the
-MCP server's tools for every number and recommendation. Answers are checked before
-they are shown (`chat_app/checks.py`): numbers must come from tool results, sources
-stay next to class ranges, and management questions must cover both pH and SOC.
-
-```bash
-pip install -r chat_app/requirements.txt
-cp .env.example .env        # then put your Gemini API key in .env
-python chat_app/app.py      # open http://127.0.0.1:7860
+```json
+{
+  "servers": {
+    "kenya-soil-dss": {
+      "type": "stdio",
+      "command": "/path/to/kenya-soil-dss/.venv/bin/python",
+      "args": ["/path/to/kenya-soil-dss/mcp_server/server.py"]
+    }
+  }
+}
 ```
 
-By default the app runs the MCP server inside the same process; set `SOIL_MCP_URL`
-to use a separately running server. `DAILY_LIMIT` caps questions per day.
-
-## Running it
-
-```bash
-pip install -r requirements.txt smolagents
-python scripts/01_build_point_table.py      # needs the source workbooks in data/raw/
-python scripts/03_model_predict.py          # needs covariates in data/covariates/
-python scripts/04_indicators.py
-```
-
-Then in Python:
+**Python** (MCP SDK v2):
 
 ```python
-from agent.soil_agent import build_agent
-agent = build_agent(token="<your Hugging Face token>")
-agent.run("What is the soil pH around Kitale, and does it need liming?")
+import asyncio, json
+from mcp import Client
+from mcp_server.server import mcp          # or "http://localhost:8000/mcp"
+
+async def main():
+    async with Client(mcp) as client:
+        result = await client.call_tool("summarize_area",
+                                        {"lat": 1.0157, "lon": 35.0062, "radius_km": 3})
+        data = result.structured_content or json.loads(result.content[0].text)
+        print(data["properties"]["ph"]["summary"])
+
+asyncio.run(main())
 ```
 
-Deploy the app: `python space/deploy_space.py --space <hf-username>/kenya-soil-advisor`
-(needs `hf auth login` or `HF_WRITE_TOKEN`, `GEMINI_API_KEY` in `.env`, and a Hugging Face
-PRO plan to run a Gradio Space). The key is stored as a Space secret.
+### Example client: Kenya Soil Advisor
 
-## Data
+`chat_app/` is the chat app behind the
+[Hugging Face Space](https://huggingface.co/spaces/kimeujapheth/kenya-soil-advisor).
+It sends each question to Google Gemini, runs every tool call through this server and
+checks the answer before showing it: every number must come from a tool result, sources
+stay next to class ranges, and management questions must cover both pH and SOC.
+To run it locally, copy `.env.example` to `.env`, add a Gemini API key, then
+`pip install -r chat_app/requirements.txt` and `python chat_app/app.py`.
+`space/deploy_space.py` deploys it as a Docker Space.
 
-Source soil data and covariates are not included in this repository. The app uses
-only modelled prediction layers (no point observations).
+## Roadmap
 
-## Status and roadmap
-
-- Scale to national soil testing data and more counties and properties
-- Crop suitability and nutrient indicators
+- Plug in national soil testing results (3,600+ sites across 45 counties)
+- More properties (nitrogen, phosphorus, potassium and others) and nutrient indicators
+- Crop suitability tools
+- A hosted public MCP endpoint for other clients
 
 ## Author
 
