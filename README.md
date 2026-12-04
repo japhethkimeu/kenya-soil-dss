@@ -52,6 +52,44 @@ Notebooks: `notebooks/Quantile_Regression_Forest.ipynb` (steps 1, 3, 4) and
   attributed to recommendations, broken punctuation, or (for management questions)
   a missing property; the agent then rewrites its answer.
 
+## MCP server
+
+The soil tools are also served over the [Model Context Protocol](https://modelcontextprotocol.io)
+(MCP Python SDK v2), so any MCP client can use them: a chat app, Claude Desktop or VS Code.
+
+| Tool | What it returns |
+|---|---|
+| `list_coverage` | Mapped counties, properties, depth, resolution and bounding box |
+| `find_place` | Coordinates for a place name in Kenya (OpenStreetMap) |
+| `get_soil_at_location` | Value, class, confidence, area of applicability and advice at one point |
+| `summarize_area` | Class distribution and advice within a radius |
+| `get_class_definitions` | Class ranges, interpretation and sources |
+
+Resource: `soil://thresholds` (the indicator thresholds table).
+
+```bash
+pip install -r mcp_server/requirements.txt
+python mcp_server/server.py                     # stdio
+python mcp_server/server.py --http --port 8000  # Streamable HTTP at http://localhost:8000/mcp
+```
+
+Claude Desktop (`claude_desktop_config.json`); use the full path to the Python
+that has the requirements installed:
+
+```json
+{
+  "mcpServers": {
+    "kenya-soil-dss": {
+      "command": "/path/to/python",
+      "args": ["/path/to/kenya-soil-dss/mcp_server/server.py"]
+    }
+  }
+}
+```
+
+The server reads the same rasters as the agent (`outputs/maps`, `outputs/indicators`);
+the shared logic lives in `soil_dss/core.py`.
+
 ## Running it
 
 ```bash
@@ -81,7 +119,7 @@ only modelled prediction layers (no point observations).
 
 - Scale to national soil testing data and more counties and properties
 - Crop suitability and nutrient indicators
-- Expose the tools through MCP
+- Chat app on top of the MCP server
 
 ## Author
 

@@ -31,6 +31,8 @@ FILES = [
     (SPACE_DIR / "app.py", "app.py"),
     (SPACE_DIR / "requirements.txt", "requirements.txt"),
     (SPACE_DIR / "README.md", "README.md"),
+    (REPO / "soil_dss" / "__init__.py", "soil_dss/__init__.py"),
+    (REPO / "soil_dss" / "core.py", "soil_dss/core.py"),
     (REPO / "agent" / "__init__.py", "agent/__init__.py"),
     (REPO / "agent" / "soil_tools.py", "agent/soil_tools.py"),
     (REPO / "agent" / "soil_agent.py", "agent/soil_agent.py"),
