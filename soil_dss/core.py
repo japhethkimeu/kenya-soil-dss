@@ -2,8 +2,8 @@
 Kenya Soil DSS - core soil logic (no agent framework).
 
 Reads the outputs of steps 3 and 4 and answers soil questions as plain Python
-dicts. Both the smolagents tools (agent/soil_tools.py) and the MCP server
-(mcp_server/server.py) are thin wrappers around these functions:
+dicts. The MCP server
+(mcp_server/server.py) is a thin wrapper around these functions:
 
   geocode(name)                    place name -> coordinates (OpenStreetMap)
   point_query(lat, lon)            values, classes, confidence, AOA and advice
