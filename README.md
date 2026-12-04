@@ -90,6 +90,22 @@ that has the requirements installed:
 The server reads the same rasters as the agent (`outputs/maps`, `outputs/indicators`);
 the shared logic lives in `soil_dss/core.py`.
 
+## Chat app (Gemini + MCP)
+
+`chat_app/` is a Gradio chat app that answers questions with Google Gemini, using the
+MCP server's tools for every number and recommendation. Answers are checked before
+they are shown (`chat_app/checks.py`): numbers must come from tool results, sources
+stay next to class ranges, and management questions must cover both pH and SOC.
+
+```bash
+pip install -r chat_app/requirements.txt
+cp .env.example .env        # then put your Gemini API key in .env
+python chat_app/app.py      # open http://127.0.0.1:7860
+```
+
+By default the app runs the MCP server inside the same process; set `SOIL_MCP_URL`
+to use a separately running server. `DAILY_LIMIT` caps questions per day.
+
 ## Running it
 
 ```bash
@@ -119,7 +135,7 @@ only modelled prediction layers (no point observations).
 
 - Scale to national soil testing data and more counties and properties
 - Crop suitability and nutrient indicators
-- Chat app on top of the MCP server
+- Host the chat app
 
 ## Author
 
