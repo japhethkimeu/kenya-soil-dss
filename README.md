@@ -7,7 +7,7 @@ serves them through an **AI agent** that answers questions and gives management
 recommendations, as a basis for agricultural planning in Kenya.
 
 **Try it:** [Kenya Soil Advisor on Hugging Face](https://huggingface.co/spaces/kimeujapheth/kenya-soil-advisor)
-– sign in with a free Hugging Face account and ask, for example,
+– ask, for example,
 *"Should a farmer near Kakamega town apply lime?"* or
 *"Summarize soil conditions within 5 km of Malava."*
 
@@ -33,7 +33,7 @@ soil data ─▶ covariates (GEE) ─▶ Quantile Regression Forest ─▶ predi
 | 3 | Quantile Regression Forest, spatial CV, prediction (q05–q95), Area of Applicability | `scripts/03_model_predict.py` |
 | 4 | Indicator classes and class confidence | `scripts/04_indicators.py`, `config/indicator_thresholds.csv` |
 | 5 | Agent tools and smolagents CodeAgent with final-answer checks | `agent/soil_tools.py`, `agent/soil_agent.py` |
-| 6 | Gradio app (Hugging Face Space, sign-in with Hugging Face) | `space/app.py`, `space/deploy_space.py` |
+| 6 | Gradio chat app (Gemini + MCP), deployed as a Hugging Face Space | `chat_app/`, `space/app.py`, `space/deploy_space.py` |
 
 Notebooks: `notebooks/Quantile_Regression_Forest.ipynb` (steps 1, 3, 4) and
 `notebooks/SoilAgent.ipynb` (agent, tests, deployment), written for Google Colab.
@@ -124,7 +124,8 @@ agent.run("What is the soil pH around Kitale, and does it need liming?")
 ```
 
 Deploy the app: `python space/deploy_space.py --space <hf-username>/kenya-soil-advisor`
-(needs a Hugging Face write token in `HF_WRITE_TOKEN`).
+(needs `hf auth login` or `HF_WRITE_TOKEN`, `GEMINI_API_KEY` in `.env`, and a Hugging Face
+PRO plan to run a Gradio Space). The key is stored as a Space secret.
 
 ## Data
 
@@ -135,7 +136,6 @@ only modelled prediction layers (no point observations).
 
 - Scale to national soil testing data and more counties and properties
 - Crop suitability and nutrient indicators
-- Host the chat app
 
 ## Author
 
